@@ -1,0 +1,32 @@
+{
+  "name": "@pos/event-bus",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "require": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@pos/observability": "workspace:*",
+    "@pos/shared": "workspace:*",
+    "amqplib": "^0.10.4",
+    "bullmq": "^5.12.0",
+    "ioredis": "^5.4.1",
+    "mongoose": "^8.4.0"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.5",
+    "@types/node": "^20.14.0",
+    "typescript": "^5.4.5"
+  }
+}

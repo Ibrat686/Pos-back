@@ -1,0 +1,362 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# POS Platform — Render.com Deployment
+# One Web Service per microservice | Node 20 | pnpm + Turborepo
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Usage:
+#   1. Push this repo to GitHub
+#   2. Connect the repo in Render dashboard (New → Blueprint)
+#   3. Set SECRET env vars (marked sync: false) in each service's environment
+#   4. Deploy
+#
+# Required secrets to set manually in Render dashboard:
+#   MONGODB_URI, JWT_SECRET, RABBITMQ_URL, REDIS_URL,
+#   ANTHROPIC_API_KEY, INTERNAL_API_KEY, ENCRYPTION_KEY
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── API Gateway ─────────────────────────────────────────────────────────────
+  - type: web
+    name: pos-api-gateway
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install -g pnpm@9.1.0 && pnpm install --frozen-lockfile && pnpm turbo build --filter=@pos/api-gateway...
+    startCommand: node apps/api-gateway/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_GATEWAY_PORT
+        value: "3000"
+      - key: PORT
+        value: "3000"
+      - key: JWT_SECRET
+        sync: false
+      - key: AUTH_SERVICE_URL
+        fromService:
+          name: pos-auth-service
+          type: web
+          property: host
+      - key: TENANT_SERVICE_URL
+        fromService:
+          name: pos-tenant-service
+          type: web
+          property: host
+      - key: SALES_SERVICE_URL
+        fromService:
+          name: pos-sales-service
+          type: web
+          property: host
+      - key: INVENTORY_SERVICE_URL
+        fromService:
+          name: pos-inventory-service
+          type: web
+          property: host
+      - key: BILLING_SERVICE_URL
+        fromService:
+          name: pos-billing-service
+          type: web
+          property: host
+      - key: ANALYTICS_SERVICE_URL
+        fromService:
+          name: pos-analytics-service
+          type: web
+          property: host
+      - key: NOTIFICATION_SERVICE_URL
+        fromService:
+          name: pos-notification-service
+          type: web
+          property: host
+      - key: OFFLINE_SYNC_SERVICE_URL
+        fromService:
+          name: pos-offline-sync-service
+          type: web
+          property: host
+      - key: AI_ORCHESTRATOR_URL
+        fromService:
+          name: pos-ai-orchestrator-service
+          type: web
+          property: host
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+
+  # ── Auth Service ─────────────────────────────────────────────────────────────
+  - type: web
+    name: pos-auth-service
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install -g pnpm@9.1.0 && pnpm install --frozen-lockfile && pnpm turbo build --filter=@pos/auth-service...
+    startCommand: node apps/auth-service/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUTH_SERVICE_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 15m
+      - key: REFRESH_TOKEN_EXPIRES_IN
+        value: 7d
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+
+  # ── Tenant Service ────────────────────────────────────────────────────────────
+  - type: web
+    name: pos-tenant-service
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install -g pnpm@9.1.0 && pnpm install --frozen-lockfile && pnpm turbo build --filter=@pos/tenant-service...
+    startCommand: node apps/tenant-service/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TENANT_SERVICE_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+
+  # ── Sales Service ─────────────────────────────────────────────────────────────
+  - type: web
+    name: pos-sales-service
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install -g pnpm@9.1.0 && pnpm install --frozen-lockfile && pnpm turbo build --filter=@pos/sales-service...
+    startCommand: node apps/sales-service/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SALES_SERVICE_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+
+  # ── Inventory Service ─────────────────────────────────────────────────────────
+  - type: web
+    name: pos-inventory-service
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install -g pnpm@9.1.0 && pnpm install --frozen-lockfile && pnpm turbo build --filter=@pos/inventory-service...
+    startCommand: node apps/inventory-service/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: INVENTORY_SERVICE_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+
+  # ── Billing Service ───────────────────────────────────────────────────────────
+  - type: web
+    name: pos-billing-service
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install -g pnpm@9.1.0 && pnpm install --frozen-lockfile && pnpm turbo build --filter=@pos/billing-service...
+    startCommand: node apps/billing-service/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BILLING_SERVICE_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: MONGODB_URI
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+
+  # ── Analytics Service ──────────────────────────────────────────────────────────
+  - type: web
+    name: pos-analytics-service
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install -g pnpm@9.1.0 && pnpm install --frozen-lockfile && pnpm turbo build --filter=@pos/analytics-service...
+    startCommand: node apps/analytics-service/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ANALYTICS_SERVICE_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: MONGODB_URI
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+
+  # ── Notification Service ───────────────────────────────────────────────────────
+  - type: web
+    name: pos-notification-service
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install -g pnpm@9.1.0 && pnpm install --frozen-lockfile && pnpm turbo build --filter=@pos/notification-service...
+    startCommand: node apps/notification-service/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NOTIFICATION_SERVICE_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_DEFAULT_CHAT_ID
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+
+  # ── Offline Sync Service ───────────────────────────────────────────────────────
+  - type: web
+    name: pos-offline-sync-service
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install -g pnpm@9.1.0 && pnpm install --frozen-lockfile && pnpm turbo build --filter=@pos/offline-sync-service...
+    startCommand: node apps/offline-sync-service/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: OFFLINE_SYNC_SERVICE_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+
+  # ── AI Orchestrator Service ────────────────────────────────────────────────────
+  - type: web
+    name: pos-ai-orchestrator-service
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install -g pnpm@9.1.0 && pnpm install --frozen-lockfile && pnpm turbo build --filter=@pos/ai-orchestrator-service...
+    startCommand: node apps/ai-orchestrator-service/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AI_ORCHESTRATOR_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: AI_DEFAULT_MODEL
+        value: claude-sonnet-4-6
+      - key: AI_MAX_TOKENS
+        value: "8192"
+      - key: AI_DEFAULT_MONTHLY_CAP_USD
+        value: "50"
+      - key: AI_CHAT_TIMEOUT_MS
+        value: "30000"
+      - key: AI_JOB_TIMEOUT_MS
+        value: "120000"
+      - key: REDIS_URL
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: ANALYTICS_SERVICE_URL
+        fromService:
+          name: pos-analytics-service
+          type: web
+          property: host
+      - key: INVENTORY_SERVICE_URL
+        fromService:
+          name: pos-inventory-service
+          type: web
+          property: host
+      - key: SALES_SERVICE_URL
+        fromService:
+          name: pos-sales-service
+          type: web
+          property: host
+      - key: NOTIFICATION_SERVICE_URL
+        fromService:
+          name: pos-notification-service
+          type: web
+          property: host
+      - key: LOG_LEVEL
+        value: info

@@ -1,0 +1,290 @@
+# ─────────────────────────────────────────────
+# POS Platform — Docker Compose
+# Development: all services + infra
+# ─────────────────────────────────────────────
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  env_file: .env
+  networks:
+    - pos-network
+  depends_on:
+    mongo:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+
+networks:
+  pos-network:
+    driver: bridge
+
+volumes:
+  mongo-data:
+  redis-data:
+  rabbitmq-data:
+
+services:
+
+  # ── Infrastructure ───────────────────────────
+
+  mongo:
+    image: mongo:7
+    container_name: pos-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - pos-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: pos-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - pos-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: redis-server --appendonly yes
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: pos-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"   # Management UI
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - pos-network
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-pos}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-pos_secret}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  # BullMQ Board — job queue UI
+  bullboard:
+    image: deadly0/bull-board:latest
+    container_name: pos-bullboard
+    ports:
+      - "4000:3000"
+    networks:
+      - pos-network
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # ── Core Services ────────────────────────────
+
+  api-gateway:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        SERVICE: api-gateway
+    container_name: pos-api-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      API_GATEWAY_PORT: 3000
+      PORT_AUTH: 3001
+      PORT_TENANT: 3002
+      PORT_SALES: 3003
+      PORT_INVENTORY: 3004
+      PORT_BILLING: 3005
+      PORT_ANALYTICS: 3006
+      PORT_NOTIFICATION: 3007
+      PORT_OFFLINE_SYNC: 3008
+      PORT_AI_ORCHESTRATOR: 3010
+      AUTH_SERVICE_URL: http://auth-service:3001
+      TENANT_SERVICE_URL: http://tenant-service:3002
+      SALES_SERVICE_URL: http://sales-service:3003
+      INVENTORY_SERVICE_URL: http://inventory-service:3004
+      BILLING_SERVICE_URL: http://billing-service:3005
+      ANALYTICS_SERVICE_URL: http://analytics-service:3006
+      NOTIFICATION_SERVICE_URL: http://notification-service:3007
+      OFFLINE_SYNC_SERVICE_URL: http://offline-sync-service:3008
+      AI_ORCHESTRATOR_URL: http://ai-orchestrator-service:3010
+    depends_on:
+      - auth-service
+      - sales-service
+      - inventory-service
+      - analytics-service
+      - ai-orchestrator-service
+
+  auth-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        SERVICE: auth-service
+    container_name: pos-auth
+    ports:
+      - "3001:3001"
+    environment:
+      AUTH_SERVICE_PORT: 3001
+      MONGODB_URI: mongodb://mongo:27017
+
+  tenant-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        SERVICE: tenant-service
+    container_name: pos-tenant
+    ports:
+      - "3002:3002"
+    environment:
+      TENANT_SERVICE_PORT: 3002
+      MONGODB_URI: mongodb://mongo:27017
+
+  sales-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        SERVICE: sales-service
+    container_name: pos-sales
+    ports:
+      - "3003:3003"
+    environment:
+      SALES_SERVICE_PORT: 3003
+      MONGODB_URI: mongodb://mongo:27017
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-pos}:${RABBITMQ_PASS:-pos_secret}@rabbitmq:5672
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  inventory-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        SERVICE: inventory-service
+    container_name: pos-inventory
+    ports:
+      - "3004:3004"
+    environment:
+      INVENTORY_SERVICE_PORT: 3004
+      MONGODB_URI: mongodb://mongo:27017
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-pos}:${RABBITMQ_PASS:-pos_secret}@rabbitmq:5672
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  billing-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        SERVICE: billing-service
+    container_name: pos-billing
+    ports:
+      - "3005:3005"
+    environment:
+      BILLING_SERVICE_PORT: 3005
+      MONGODB_URI: mongodb://mongo:27017
+
+  analytics-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        SERVICE: analytics-service
+    container_name: pos-analytics
+    ports:
+      - "3006:3006"
+    environment:
+      ANALYTICS_SERVICE_PORT: 3006
+      MONGODB_URI: mongodb://mongo:27017
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-pos}:${RABBITMQ_PASS:-pos_secret}@rabbitmq:5672
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        SERVICE: notification-service
+    container_name: pos-notification
+    ports:
+      - "3007:3007"
+    environment:
+      NOTIFICATION_SERVICE_PORT: 3007
+
+  offline-sync-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        SERVICE: offline-sync-service
+    container_name: pos-offline-sync
+    ports:
+      - "3008:3008"
+    environment:
+      OFFLINE_SYNC_SERVICE_PORT: 3008
+      MONGODB_URI: mongodb://mongo:27017
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      PORT_INVENTORY: 3004
+      PORT_SALES: 3003
+
+  # ── AI Layer ─────────────────────────────────
+
+  ai-orchestrator-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        SERVICE: ai-orchestrator-service
+    container_name: pos-ai-orchestrator
+    ports:
+      - "3010:3010"
+    environment:
+      PORT_AI_ORCHESTRATOR: 3010
+      MONGODB_URI: mongodb://mongo:27017
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      PORT_ANALYTICS: 3006
+      PORT_INVENTORY: 3004
+      PORT_SALES: 3003
+      PORT_NOTIFICATION: 3007
+    depends_on:
+      - analytics-service
+      - inventory-service

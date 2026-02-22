@@ -1,0 +1,69 @@
+# ─────────────────────────────────────────────
+# Dockerfile template for all Node.js services
+# Build: docker build --build-arg SERVICE=auth-service -t pos/auth-service .
+# ─────────────────────────────────────────────
+
+FROM node:20-alpine AS base
+RUN npm install -g pnpm@9.1.0
+
+FROM base AS deps
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
+COPY packages/shared/package.json ./packages/shared/package.json
+COPY packages/observability/package.json ./packages/observability/package.json
+COPY packages/event-bus/package.json ./packages/event-bus/package.json
+COPY packages/http-client/package.json ./packages/http-client/package.json
+
+ARG SERVICE
+COPY apps/${SERVICE}/package.json ./apps/${SERVICE}/package.json
+
+RUN pnpm install --frozen-lockfile
+
+FROM base AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
+COPY --from=deps /app/packages/observability/node_modules ./packages/observability/node_modules
+COPY --from=deps /app/packages/event-bus/node_modules ./packages/event-bus/node_modules
+COPY --from=deps /app/packages/http-client/node_modules ./packages/http-client/node_modules
+COPY tsconfig.base.json ./
+COPY packages/ ./packages/
+
+ARG SERVICE
+COPY --from=deps /app/apps/${SERVICE}/node_modules ./apps/${SERVICE}/node_modules
+COPY apps/${SERVICE}/ ./apps/${SERVICE}/
+
+RUN pnpm --filter @pos/shared build
+RUN pnpm --filter @pos/observability build
+RUN pnpm --filter @pos/event-bus build
+RUN pnpm --filter @pos/http-client build
+RUN pnpm --filter @pos/${SERVICE} build
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nodeuser
+
+ARG SERVICE
+ENV SERVICE_NAME=${SERVICE}
+
+COPY --from=builder --chown=nodeuser:nodejs /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder --chown=nodeuser:nodejs /app/packages/shared/package.json ./packages/shared/package.json
+COPY --from=builder --chown=nodeuser:nodejs /app/packages/observability/dist ./packages/observability/dist
+COPY --from=builder --chown=nodeuser:nodejs /app/packages/observability/package.json ./packages/observability/package.json
+COPY --from=builder --chown=nodeuser:nodejs /app/packages/event-bus/dist ./packages/event-bus/dist
+COPY --from=builder --chown=nodeuser:nodejs /app/packages/event-bus/package.json ./packages/event-bus/package.json
+COPY --from=builder --chown=nodeuser:nodejs /app/packages/http-client/dist ./packages/http-client/dist
+COPY --from=builder --chown=nodeuser:nodejs /app/packages/http-client/package.json ./packages/http-client/package.json
+COPY --from=builder --chown=nodeuser:nodejs /app/apps/${SERVICE}/dist ./dist
+COPY --from=builder --chown=nodeuser:nodejs /app/apps/${SERVICE}/package.json ./package.json
+COPY --from=builder --chown=nodeuser:nodejs /app/node_modules ./node_modules
+
+USER nodeuser
+
+ENV PORT=3000
+EXPOSE ${PORT}
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:${PORT}/health || exit 1
+
+CMD ["node", "dist/server.js"]
